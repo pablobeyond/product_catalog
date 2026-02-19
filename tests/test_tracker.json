@@ -1,0 +1,513 @@
+{
+  "project": "FRiENDi Mobile Product Catalog Management System",
+  "tracker_version": "1.0",
+  "created_date": "2026-02-19",
+  "description": "Test tracker for all tasks marked as Completed or implemented in the codebase. Each test suite maps directly to one or more task IDs from project_plan_tracker.json.",
+  "scope": "Covers DB-001 through DB-024 (all completed database setup tasks) plus implemented backend APIs: Plans CRUD, Workflow transitions, Export, and Audit Trail.",
+
+  "test_environment": {
+    "api_base_url": "http://localhost:3000",
+    "db_connection": "Uses ../.env file (project root) for POSTGRES_* credentials",
+    "test_framework": "Jest 29 + Axios + pg",
+    "how_to_run": [
+      "Step 1: Start the database:  docker compose up -d db",
+      "Step 2: Start the API server: cd backend && npm install && npm run dev",
+      "Step 3: Run all tests:        cd tests && npm install && npm test",
+      "Step 4: DB tests only:        cd tests && npm run test:db",
+      "Step 5: API tests only:       cd tests && npm run test:api"
+    ],
+    "override_api_url": "Set API_BASE_URL environment variable to change the target server",
+    "test_data_cleanup": "All test records use event_id values in the 99100–99499 range and are deleted after each suite via afterAll hooks. Safe to re-run."
+  },
+
+  "test_suites": [
+
+    {
+      "suite_id": "TS-DB-001",
+      "task_ids": ["DB-001"],
+      "name": "PostgreSQL Extensions",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies uuid-ossp and pgcrypto extensions are installed in the database.",
+      "preconditions": ["PostgreSQL running via docker compose up -d db"],
+      "test_cases": [
+        {
+          "id": "TC-DB-001-01",
+          "name": "uuid-ossp extension exists",
+          "action": "Query pg_extension for 'uuid-ossp'",
+          "expected": "1 row returned"
+        },
+        {
+          "id": "TC-DB-001-02",
+          "name": "pgcrypto extension exists",
+          "action": "Query pg_extension for 'pgcrypto'",
+          "expected": "1 row returned"
+        }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-002",
+      "task_ids": ["DB-002"],
+      "name": "pc_users Table",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies pc_users table exists with all required columns and constraints.",
+      "preconditions": ["PostgreSQL running"],
+      "test_cases": [
+        {
+          "id": "TC-DB-002-01",
+          "name": "pc_users table exists",
+          "expected": "Table found in information_schema.tables"
+        },
+        {
+          "id": "TC-DB-002-02",
+          "name": "All required columns present with correct data types",
+          "columns": ["user_id (integer)", "username (varchar)", "email (varchar)", "password_hash (varchar)", "role (varchar)", "is_active (boolean)", "created_at (timestamp)", "updated_at (timestamp)", "last_login (timestamp)"]
+        },
+        {
+          "id": "TC-DB-002-03",
+          "name": "role CHECK constraint exists",
+          "expected": "At least 1 CHECK constraint on pc_users"
+        }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-003",
+      "task_ids": ["DB-003"],
+      "name": "pc_workflow_status Table + Seed Data",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies the workflow status reference table and its 4 seeded status records.",
+      "test_cases": [
+        { "id": "TC-DB-003-01", "name": "Table exists" },
+        { "id": "TC-DB-003-02", "name": "Exactly 4 workflow statuses seeded" },
+        { "id": "TC-DB-003-03", "name": "Status 1 = Draft" },
+        { "id": "TC-DB-003-04", "name": "Status 2 = Pending Approval" },
+        { "id": "TC-DB-003-05", "name": "Status 3 = Approved" },
+        { "id": "TC-DB-003-06", "name": "Status 4 = Published" },
+        { "id": "TC-DB-003-07", "name": "Draft can_transition_to contains 'Pending Approval'" },
+        { "id": "TC-DB-003-08", "name": "Pending Approval can transition to Approved and Draft" },
+        { "id": "TC-DB-003-09", "name": "Approved can transition to Published" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-004",
+      "task_ids": ["DB-004"],
+      "name": "pc_audit_trail Table",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies the audit trail table structure: columns, JSONB types, action CHECK constraint.",
+      "test_cases": [
+        { "id": "TC-DB-004-01", "name": "Table exists" },
+        { "id": "TC-DB-004-02", "name": "All 11 required columns present" },
+        { "id": "TC-DB-004-03", "name": "old_values and new_values are JSONB" },
+        { "id": "TC-DB-004-04", "name": "action CHECK constraint exists" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-005",
+      "task_ids": ["DB-005"],
+      "name": "pc_email_config Table + Seed Data",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies email config table and 4 default notification type records.",
+      "test_cases": [
+        { "id": "TC-DB-005-01", "name": "Table exists" },
+        { "id": "TC-DB-005-02", "name": "4 notification types seeded" },
+        { "id": "TC-DB-005-03", "name": "PENDING_APPROVAL type exists" },
+        { "id": "TC-DB-005-04", "name": "APPROVED type exists" },
+        { "id": "TC-DB-005-05", "name": "REJECTED type exists" },
+        { "id": "TC-DB-005-06", "name": "PUBLISHED type exists" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-006",
+      "task_ids": ["DB-006"],
+      "name": "pc_product_templates Table",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies product templates table structure including JSONB columns and category CHECK.",
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-007",
+      "task_ids": ["DB-007"],
+      "name": "pc_plans Consolidated Table",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies pc_plans table: plan_type CHECK, JSONB columns, workflow_status default, version default.",
+      "test_cases": [
+        { "id": "TC-DB-007-01", "name": "Table exists" },
+        { "id": "TC-DB-007-02", "name": "plan_type CHECK constraint exists" },
+        { "id": "TC-DB-007-03", "name": "5 JSONB columns present" },
+        { "id": "TC-DB-007-04", "name": "workflow_status defaults to Draft" },
+        { "id": "TC-DB-007-05", "name": "version defaults to 1" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-008-012",
+      "task_ids": ["DB-008", "DB-009", "DB-010", "DB-011", "DB-012"],
+      "name": "Other Consolidated Product Tables",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies pc_payg_rates, pc_roaming_zones, pc_roaming_rates, pc_vas, pc_short_codes tables exist with correct structure.",
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-013-021",
+      "task_ids": ["DB-013", "DB-014", "DB-015", "DB-016", "DB-017", "DB-018", "DB-019", "DB-020", "DB-021"],
+      "name": "Database Indexes",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies all required indexes exist: audit trail indexes, plans indexes (including GIN), unique constraint on plans event_id+plan_type, PAYG/roaming/VAS/short codes/templates indexes.",
+      "key_validations": [
+        "idx_audit_table, idx_audit_record, idx_audit_changed_at",
+        "idx_plans_type, idx_plans_event_id, idx_plans_workflow, idx_plans_volume_gin (GIN)",
+        "idx_plans_event_id_type (unique partial - enforced via duplicate insert test)",
+        "idx_payg_rates_type, idx_payg_rates_country",
+        "idx_roaming_zones_type, idx_roaming_zones_zone",
+        "idx_roaming_rates_type, idx_roaming_rates_source",
+        "idx_vas_type, idx_vas_attributes_gin (GIN)",
+        "idx_short_codes_type, idx_short_codes_anumber",
+        "idx_templates_category, idx_templates_active"
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-022",
+      "task_ids": ["DB-022"],
+      "name": "v_pending_approvals View",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies the v_pending_approvals UNION view exists, is queryable, and surfaces pending items from all 6 product tables.",
+      "test_cases": [
+        { "id": "TC-DB-022-01", "name": "View exists in information_schema.views" },
+        { "id": "TC-DB-022-02", "name": "View is queryable (returns category column)" },
+        { "id": "TC-DB-022-03", "name": "Pending Approval plans appear in the view" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-023",
+      "task_ids": ["DB-023"],
+      "name": "Default Product Templates Seeded",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies all 11+ system product templates are seeded with valid data.",
+      "test_cases": [
+        { "id": "TC-DB-023-01", "name": "At least 11 system templates exist" },
+        { "id": "TC-DB-023-02", "name": "All named templates exist: combo_plan, standalone_plan, idd_plan, roam_gcc_plan, daily_capped_plan, payg_base, payg_idd, vas_service, bonus_recharge, short_code_voice, short_code_govt" },
+        { "id": "TC-DB-023-03", "name": "Each template has required_fields as a JSON array" },
+        { "id": "TC-DB-023-04", "name": "Templates use valid category values" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-DB-024",
+      "task_ids": ["DB-024"],
+      "name": "Default Admin User Seeded",
+      "file": "db/schema.test.js",
+      "type": "database_schema",
+      "description": "Verifies the default admin user exists with correct role, active status, and email.",
+      "test_cases": [
+        { "id": "TC-DB-024-01", "name": "User 'admin' exists" },
+        { "id": "TC-DB-024-02", "name": "Admin user has role=Admin" },
+        { "id": "TC-DB-024-03", "name": "Admin user is_active=true" },
+        { "id": "TC-DB-024-04", "name": "Admin email ends with @friendi.com.sa" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-API-HEALTH",
+      "task_ids": ["API-002"],
+      "name": "Health Check Endpoint",
+      "file": "api/health.test.js",
+      "type": "api_integration",
+      "description": "Verifies the /health endpoint returns 200 and confirms DB connectivity.",
+      "preconditions": [
+        "API server running on http://localhost:3000",
+        "PostgreSQL running and reachable"
+      ],
+      "test_cases": [
+        { "id": "TC-HEALTH-01", "name": "GET /health returns 200 with { ok: true }" },
+        { "id": "TC-HEALTH-02", "name": "Response Content-Type is application/json" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-API-005",
+      "task_ids": ["API-005"],
+      "name": "POST /api/products/plans – Create Plan",
+      "file": "api/plans.test.js",
+      "type": "api_integration",
+      "description": "Verifies plan creation: 201 response, auto VAT calculation, workflow_status=Draft default, JSONB storage, all plan_types accepted, validation errors.",
+      "test_cases": [
+        { "id": "TC-API-005-01", "name": "Creates combo plan with 201" },
+        { "id": "TC-API-005-02", "name": "Auto-calculates vat_amount = retail_price × vat_rate" },
+        { "id": "TC-API-005-03", "name": "Auto-calculates collected_revenue = retail_price - vat_amount" },
+        { "id": "TC-API-005-04", "name": "Defaults to workflow_status = Draft" },
+        { "id": "TC-API-005-05", "name": "Stores volume_allocations as JSONB" },
+        { "id": "TC-API-005-06", "name": "Accepts all 5 plan_type values" },
+        { "id": "TC-API-005-07", "name": "Returns 400 for invalid plan_type" },
+        { "id": "TC-API-005-08", "name": "Returns 400 when retail_price missing" },
+        { "id": "TC-API-005-09", "name": "Returns 400 for negative retail_price" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-API-004",
+      "task_ids": ["API-004"],
+      "name": "GET /api/products/plans/:id – Get Single Plan",
+      "file": "api/plans.test.js",
+      "type": "api_integration",
+      "description": "Verifies fetching a plan by ID returns correct data, and 404 for missing records.",
+      "test_cases": [
+        { "id": "TC-API-004-01", "name": "Returns 200 with plan data for existing ID" },
+        { "id": "TC-API-004-02", "name": "Returns 404 for non-existent ID" },
+        { "id": "TC-API-004-03", "name": "Returned plan includes all JSONB fields" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-API-003",
+      "task_ids": ["API-003"],
+      "name": "GET /api/products/plans – List & Filter",
+      "file": "api/plans.test.js",
+      "type": "api_integration",
+      "description": "Verifies plan listing with pagination and all filter parameters: plan_type, workflow_status, event_id, atl_btl, free-text search (q), JSONB search (jsonb_q), date range, limit/offset.",
+      "test_cases": [
+        { "id": "TC-API-003-01", "name": "Returns 200 with data array and pagination object" },
+        { "id": "TC-API-003-02", "name": "Filter plan_type=combo returns only combo plans" },
+        { "id": "TC-API-003-03", "name": "Filter plan_type=combo,standalone returns both types only" },
+        { "id": "TC-API-003-04", "name": "Filter by event_id returns matching plan" },
+        { "id": "TC-API-003-05", "name": "Filter atl_btl=ATL returns only ATL plans" },
+        { "id": "TC-API-003-06", "name": "Filter workflow_status=Draft returns only Draft plans" },
+        { "id": "TC-API-003-07", "name": "Free-text q filter finds by product_name_qlik" },
+        { "id": "TC-API-003-08", "name": "JSONB jsonb_q filter finds by JSONB field content" },
+        { "id": "TC-API-003-09", "name": "Limit param caps result count" },
+        { "id": "TC-API-003-10", "name": "Offset param skips records correctly" },
+        { "id": "TC-API-003-11", "name": "launch_date_from filter excludes earlier records" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-API-006",
+      "task_ids": ["API-006"],
+      "name": "PUT /api/products/plans/:id – Update Plan",
+      "file": "api/plans.test.js",
+      "type": "api_integration",
+      "description": "Verifies plan updates: fields updated, VAT recalculated, JSONB updated, 404 and 400 error cases.",
+      "test_cases": [
+        { "id": "TC-API-006-01", "name": "Updates plan fields and returns 200" },
+        { "id": "TC-API-006-02", "name": "Recalculates vat_amount after price update" },
+        { "id": "TC-API-006-03", "name": "Updates volume_allocations JSONB field" },
+        { "id": "TC-API-006-04", "name": "Returns 404 for non-existent plan" },
+        { "id": "TC-API-006-05", "name": "Returns 400 for invalid plan_type" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-WF-001",
+      "task_ids": ["WF-001"],
+      "name": "POST /api/workflow/submit – Submit for Approval",
+      "file": "api/workflow.test.js",
+      "type": "api_integration",
+      "description": "Verifies Draft → Pending Approval transition: success, 409 on wrong status, 404 on missing record, 400 on bad table, supported tables.",
+      "test_cases": [
+        { "id": "TC-WF-001-01", "name": "Draft → Pending Approval returns 200" },
+        { "id": "TC-WF-001-02", "name": "Already Pending returns 409" },
+        { "id": "TC-WF-001-03", "name": "Non-existent plan returns 404" },
+        { "id": "TC-WF-001-04", "name": "Invalid table returns 400" },
+        { "id": "TC-WF-001-05", "name": "All 6 supported product tables are accepted" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-WF-002",
+      "task_ids": ["WF-002"],
+      "name": "POST /api/workflow/approve – Approve",
+      "file": "api/workflow.test.js",
+      "type": "api_integration",
+      "description": "Verifies Pending Approval → Approved: sets approved_by and approved_at, optional comment, 409 if wrong status, 404.",
+      "test_cases": [
+        { "id": "TC-WF-002-01", "name": "Pending Approval → Approved returns 200" },
+        { "id": "TC-WF-002-02", "name": "Sets approved_by and approved_at" },
+        { "id": "TC-WF-002-03", "name": "Comment is optional (empty body accepted)" },
+        { "id": "TC-WF-002-04", "name": "Draft plan returns 409 (not in Pending Approval)" },
+        { "id": "TC-WF-002-05", "name": "Non-existent plan returns 404" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-WF-003",
+      "task_ids": ["WF-003"],
+      "name": "POST /api/workflow/reject – Reject",
+      "file": "api/workflow.test.js",
+      "type": "api_integration",
+      "description": "Verifies Pending Approval → Draft: mandatory reason, 400 on missing reason, 400 on empty reason, 409 on wrong status, re-submit after reject.",
+      "test_cases": [
+        { "id": "TC-WF-003-01", "name": "Rejects with reason and returns 200" },
+        { "id": "TC-WF-003-02", "name": "Missing reason body returns 400" },
+        { "id": "TC-WF-003-03", "name": "Empty string reason returns 400" },
+        { "id": "TC-WF-003-04", "name": "Wrong status returns 409" },
+        { "id": "TC-WF-003-05", "name": "After rejection plan can be re-submitted" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-WF-004",
+      "task_ids": ["WF-004"],
+      "name": "POST /api/workflow/publish – Publish",
+      "file": "api/workflow.test.js",
+      "type": "api_integration",
+      "description": "Verifies Approved → Published: sets published_at, 409 from Draft/Pending, 404.",
+      "test_cases": [
+        { "id": "TC-WF-004-01", "name": "Approved → Published returns 200" },
+        { "id": "TC-WF-004-02", "name": "Sets published_at timestamp" },
+        { "id": "TC-WF-004-03", "name": "Draft plan returns 409" },
+        { "id": "TC-WF-004-04", "name": "Pending Approval plan returns 409" },
+        { "id": "TC-WF-004-05", "name": "Non-existent plan returns 404" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-WF-E2E",
+      "task_ids": ["WF-001", "WF-002", "WF-004"],
+      "name": "Full Workflow Lifecycle (Draft → Published)",
+      "file": "api/workflow.test.js",
+      "type": "api_integration",
+      "description": "End-to-end test: creates a plan and transitions it through all 4 statuses (Draft → Pending Approval → Approved → Published).",
+      "test_cases": [
+        { "id": "TC-WF-E2E-01", "name": "Plan progresses through all 4 statuses with correct data at each step" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-API-024",
+      "task_ids": ["API-024"],
+      "name": "GET /api/export/plans – CSV Export",
+      "file": "api/export.test.js",
+      "type": "api_integration",
+      "description": "Verifies CSV export: 200 with text/csv Content-Type, Content-Disposition attachment header, header row present, filters by plan_type and workflow_status, 400 for unsupported table.",
+      "test_cases": [
+        { "id": "TC-EXP-01", "name": "Returns 200 with Content-Type text/csv" },
+        { "id": "TC-EXP-02", "name": "Has Content-Disposition attachment header" },
+        { "id": "TC-EXP-03", "name": "CSV starts with correct column header row" },
+        { "id": "TC-EXP-04", "name": "CSV contains seeded test data rows" },
+        { "id": "TC-EXP-05", "name": "Filter plan_type=combo returns only combo rows" },
+        { "id": "TC-EXP-06", "name": "Filter workflow_status=Draft returns only Draft rows" },
+        { "id": "TC-EXP-07", "name": "Unsupported table returns 400" },
+        { "id": "TC-EXP-08", "name": "No matching filters returns empty CSV (header only)" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-AUDIT-001",
+      "task_ids": ["AUDIT-001"],
+      "name": "Audit Trail – INSERT",
+      "file": "api/audit.test.js",
+      "type": "api_integration",
+      "description": "Verifies that creating a plan via POST writes an INSERT entry to pc_audit_trail with correct values.",
+      "test_cases": [
+        { "id": "TC-AUD-001-01", "name": "INSERT entry written to pc_audit_trail on plan creation" },
+        { "id": "TC-AUD-001-02", "name": "INSERT entry has null old_values" },
+        { "id": "TC-AUD-001-03", "name": "INSERT entry new_values contains plan data" },
+        { "id": "TC-AUD-001-04", "name": "INSERT entry records workflow_status = Draft" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-AUDIT-002",
+      "task_ids": ["AUDIT-002"],
+      "name": "Audit Trail – UPDATE",
+      "file": "api/audit.test.js",
+      "type": "api_integration",
+      "description": "Verifies that updating a plan via PUT writes an UPDATE entry to pc_audit_trail with both old and new values.",
+      "test_cases": [
+        { "id": "TC-AUD-002-01", "name": "UPDATE entry written on plan update" },
+        { "id": "TC-AUD-002-02", "name": "UPDATE entry has non-null old_values and new_values" },
+        { "id": "TC-AUD-002-03", "name": "old_values.retail_price differs from new_values.retail_price after price change" }
+      ],
+      "status": "ready"
+    },
+
+    {
+      "suite_id": "TS-AUDIT-004",
+      "task_ids": ["AUDIT-004"],
+      "name": "Audit Trail – STATUS_CHANGE",
+      "file": "api/audit.test.js",
+      "type": "api_integration",
+      "description": "Verifies that each workflow transition writes a STATUS_CHANGE entry with correct old/new status, rejection reason in change_reason, and accumulates entries across the lifecycle.",
+      "test_cases": [
+        { "id": "TC-AUD-004-01", "name": "Submit writes STATUS_CHANGE with new status Pending Approval" },
+        { "id": "TC-AUD-004-02", "name": "STATUS_CHANGE old_values.status=Draft, new_values.status=Pending Approval" },
+        { "id": "TC-AUD-004-03", "name": "Reject writes STATUS_CHANGE with change_reason from request body" },
+        { "id": "TC-AUD-004-04", "name": "Approve writes STATUS_CHANGE with status=Approved and comment in change_reason" },
+        { "id": "TC-AUD-004-05", "name": "Publish writes STATUS_CHANGE with status=Published" },
+        { "id": "TC-AUD-004-06", "name": "Full lifecycle accumulates INSERT + 3 STATUS_CHANGE entries" }
+      ],
+      "status": "ready"
+    }
+
+  ],
+
+  "summary": {
+    "total_suites": 21,
+    "total_test_cases": 83,
+    "by_type": {
+      "database_schema": 13,
+      "api_integration": 8
+    },
+    "tasks_covered": [
+      "DB-001", "DB-002", "DB-003", "DB-004", "DB-005", "DB-006",
+      "DB-007", "DB-008", "DB-009", "DB-010", "DB-011", "DB-012",
+      "DB-013", "DB-014", "DB-015", "DB-016", "DB-017", "DB-018",
+      "DB-019", "DB-020", "DB-021", "DB-022", "DB-023", "DB-024",
+      "API-002", "API-003", "API-004", "API-005", "API-006",
+      "WF-001", "WF-002", "WF-003", "WF-004",
+      "API-024",
+      "AUDIT-001", "AUDIT-002", "AUDIT-004"
+    ],
+    "tasks_not_yet_testable": [
+      "AUTH-001 through AUTH-009 (authentication not yet implemented)",
+      "API-007 (DELETE plan - not yet implemented)",
+      "API-008 through API-012 (PAYG, Roaming, VAS, Short Codes CRUD - not yet implemented)",
+      "API-013 through API-027 (Templates, Users, Import, Form Schema APIs - not yet implemented)",
+      "WF-005 through WF-008 (Bulk operations, versioning - not yet implemented)",
+      "AUDIT-003 (DELETE audit - DELETE endpoint not yet implemented)",
+      "AUDIT-005, AUDIT-006 (GET /api/audit endpoints - not yet implemented)",
+      "EMAIL-001 through EMAIL-006 (email notifications - not yet implemented)",
+      "UI-001 through UI-049 (frontend - not yet implemented)"
+    ]
+  }
+}

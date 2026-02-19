@@ -1,0 +1,20 @@
+{
+  "name": "product-catalog-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Integration and schema tests for the FRiENDi Product Catalog",
+  "scripts": {
+    "test": "jest --runInBand --forceExit",
+    "test:db": "jest db/ --runInBand --forceExit",
+    "test:api": "jest api/ --runInBand --forceExit",
+    "test:verbose": "jest --runInBand --forceExit --verbose"
+  },
+  "dependencies": {
+    "axios": "^1.7.0",
+    "dotenv": "^16.4.5",
+    "pg": "^8.12.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}
